@@ -179,7 +179,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p dist-desktop
-          f=$(find target src-tauri/target -path '${{ matrix.pattern }}' 2>/dev/null | head -1)
+          f=$(find target -path '${{ matrix.pattern }}' | head -1)
           test -n "$f"
           cp "$f" "dist-desktop/keel-${{ matrix.file }}"
           ls -la dist-desktop

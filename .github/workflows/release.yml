@@ -138,7 +138,7 @@ jobs:
         run: |
           V=$(node -p "require('./src-tauri/tauri.conf.json').version")
           mkdir -p dist
-          f=$(find target src-tauri/target -path '${{ matrix.pattern }}' 2>/dev/null | head -1)
+          f=$(find target -path '${{ matrix.pattern }}' | head -1)
           test -n "$f"
           cp "$f" "dist/keel-${V}-${{ matrix.file }}"
       - uses: actions/upload-artifact@v4
