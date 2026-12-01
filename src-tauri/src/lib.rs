@@ -50,7 +50,6 @@ async fn core_call<R: Runtime>(
 }
 
 #[derive(Deserialize)]
-#[cfg_attr(not(target_os = "android"), allow(dead_code))]
 struct SaveArgs {
     name: String,
     mime: String,
@@ -89,8 +88,7 @@ async fn save_file<R: Runtime>(app: AppHandle<R>, args: SaveArgs) -> Result<Valu
     }
     #[cfg(not(target_os = "android"))]
     {
-        let _ = (app, args);
-        Err(native_unavailable())
+        desktop::save(&app, &args)
     }
 }
 
@@ -108,8 +106,62 @@ async fn open_file<R: Runtime>(app: AppHandle<R>) -> Result<Value, ErrorPayload>
     }
     #[cfg(not(target_os = "android"))]
     {
-        let _ = app;
-        Err(native_unavailable())
+        desktop::open(&app)
+    }
+}
+
+/// Desktop (Windows): system save/open dialogs; the file is read and written here in Rust.
+#[cfg(not(target_os = "android"))]
+mod desktop {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use keel_core::error::ErrorPayload;
+    use keel_core::CoreError;
+    use serde_json::{json, Value};
+    use tauri::{AppHandle, Runtime};
+    use tauri_plugin_dialog::DialogExt;
+
+    use super::SaveArgs;
+
+    const MAX_FILE_BYTES: u64 = 200 * 1024 * 1024;
+
+    fn err(field: &'static str, msg: &'static str) -> ErrorPayload {
+        ErrorPayload::from(&CoreError::validation(field, msg))
+    }
+
+    pub fn save<R: Runtime>(app: &AppHandle<R>, a: &SaveArgs) -> Result<Value, ErrorPayload> {
+        let bytes = STANDARD
+            .decode(a.data_b64.as_bytes())
+            .map_err(|_| err("file", "could not be saved"))?;
+        let ext = a.name.rsplit_once('.').map(|(_, e)| e.to_owned());
+        let mut dialog = app.dialog().file().set_file_name(&a.name);
+        if let Some(e) = ext.as_deref() {
+            dialog = dialog.add_filter(e.to_uppercase(), &[e]);
+        }
+        let Some(path) = dialog.blocking_save_file() else {
+            return Ok(json!({ "saved": false }));
+        };
+        let path = path
+            .into_path()
+            .map_err(|_| err("file", "could not be saved"))?;
+        std::fs::write(&path, &bytes).map_err(|_| err("file", "could not be saved"))?;
+        Ok(json!({ "saved": true }))
+    }
+
+    pub fn open<R: Runtime>(app: &AppHandle<R>) -> Result<Value, ErrorPayload> {
+        let Some(path) = app.dialog().file().blocking_pick_file() else {
+            return Ok(json!({ "data": "" }));
+        };
+        let path = path
+            .into_path()
+            .map_err(|_| err("file", "could not be read"))?;
+        let len = std::fs::metadata(&path)
+            .map_err(|_| err("file", "could not be read"))?
+            .len();
+        if len > MAX_FILE_BYTES {
+            return Err(err("file", "is too large"));
+        }
+        let bytes = std::fs::read(&path).map_err(|_| err("file", "could not be read"))?;
+        Ok(json!({ "data": STANDARD.encode(bytes) }))
     }
 }
 
@@ -192,6 +244,8 @@ pub fn run() {
     let builder = tauri::Builder::default().manage(AppState::default());
     #[cfg(target_os = "android")]
     let builder = builder.plugin(protector::android::plugin());
+    #[cfg(not(target_os = "android"))]
+    let builder = builder.plugin(tauri_plugin_dialog::init());
     builder
         .invoke_handler(tauri::generate_handler![
             core_call,

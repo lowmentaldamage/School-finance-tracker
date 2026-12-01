@@ -256,11 +256,13 @@
     "key_protection": "Key protection",
     "key_protection_value": {
       "android-keystore": "Android Keystore",
-      "plain": "Not hardware-protected"
+      "plain": "Not hardware-protected",
+      "windows-dpapi": "Windows Data Protection"
     },
     "key_protection_hint": {
       "android-keystore": "The database key is wrapped by a non-exportable key in the Android Keystore (hardware-backed on most devices). The data can't be read if the files are copied off the phone.",
-      "plain": "Development build: the database key is stored without hardware protection. Do not use for real data."
+      "plain": "Development build: the database key is stored without hardware protection. Do not use for real data.",
+      "windows-dpapi": "The database key is protected by Windows for your user account (DPAPI). The data can't be read if the files are copied to another PC or user."
     },
     "version": "Keel {{version}}"
   },

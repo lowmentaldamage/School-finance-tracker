@@ -190,7 +190,7 @@ export interface CaptureIngestResult {
   ignored: number;
 }
 
-export type KeyProtection = 'android-keystore' | 'plain';
+export type KeyProtection = 'android-keystore' | 'windows-dpapi' | 'plain';
 export type LockKind = 'pin' | 'password';
 
 export interface LockInfo {

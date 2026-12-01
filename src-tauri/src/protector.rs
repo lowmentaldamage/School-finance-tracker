@@ -21,10 +21,99 @@ pub fn platform<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Protectors {
     }
 }
 
-/// Desktop development builds: no OS protector (Keel currently ships for Android only).
-#[cfg(not(target_os = "android"))]
+/// Windows: the database key is protected with DPAPI, bound to the signed-in Windows user.
+#[cfg(windows)]
+pub fn platform<R: tauri::Runtime>(_app: &tauri::AppHandle<R>) -> Protectors {
+    (Box::new(windows::Dpapi), None)
+}
+
+/// Other desktops (development only): no OS protector.
+#[cfg(not(any(target_os = "android", windows)))]
 pub fn platform<R: tauri::Runtime>(_app: &tauri::AppHandle<R>) -> Protectors {
     (Box::new(keel_core::keystore::PlainProtector), None)
+}
+
+#[cfg(windows)]
+pub mod windows {
+    use keel_core::keystore::DeviceProtector;
+    use windows_sys::Win32::Foundation::LocalFree;
+    use windows_sys::Win32::Security::Cryptography::{
+        CryptProtectData, CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
+    };
+
+    /// Fixed extra entropy so other programs using DPAPI for the same user cannot unwrap
+    /// Keel's key by accident.
+    const ENTROPY: &[u8] = b"keel-dek-wrap-v1";
+
+    pub struct Dpapi;
+
+    fn blob(data: &[u8]) -> CRYPT_INTEGER_BLOB {
+        CRYPT_INTEGER_BLOB {
+            cbData: data.len() as u32,
+            pbData: data.as_ptr() as *mut u8,
+        }
+    }
+
+    fn run(data: &[u8], protect: bool) -> Result<Vec<u8>, String> {
+        let input = blob(data);
+        let entropy = blob(ENTROPY);
+        let mut out = CRYPT_INTEGER_BLOB {
+            cbData: 0,
+            pbData: std::ptr::null_mut(),
+        };
+        // SAFETY: input/entropy point to live slices for the duration of the call; on success
+        // DPAPI allocates `out` with LocalAlloc, which is copied and then freed with LocalFree.
+        let ok = unsafe {
+            if protect {
+                CryptProtectData(
+                    &input,
+                    std::ptr::null(),
+                    &entropy,
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    CRYPTPROTECT_UI_FORBIDDEN,
+                    &mut out,
+                )
+            } else {
+                CryptUnprotectData(
+                    &input,
+                    std::ptr::null_mut(),
+                    &entropy,
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    CRYPTPROTECT_UI_FORBIDDEN,
+                    &mut out,
+                )
+            }
+        };
+        if ok == 0 || out.pbData.is_null() {
+            return Err(if protect {
+                "dpapi protect failed"
+            } else {
+                "dpapi unprotect failed"
+            }
+            .into());
+        }
+        // SAFETY: DPAPI returned `cbData` valid bytes at `pbData`.
+        let bytes = unsafe { std::slice::from_raw_parts(out.pbData, out.cbData as usize) }.to_vec();
+        unsafe {
+            std::ptr::write_bytes(out.pbData, 0, out.cbData as usize);
+            LocalFree(out.pbData as _);
+        }
+        Ok(bytes)
+    }
+
+    impl DeviceProtector for Dpapi {
+        fn scheme(&self) -> &'static str {
+            "windows-dpapi"
+        }
+        fn protect(&self, data: &[u8]) -> Result<Vec<u8>, String> {
+            run(data, true)
+        }
+        fn unprotect(&self, data: &[u8]) -> Result<Vec<u8>, String> {
+            run(data, false)
+        }
+    }
 }
 
 #[cfg(target_os = "android")]

@@ -80,26 +80,77 @@ jobs:
           } > src-tauri/gen/android/keystore.properties
       - name: Build signed APK
         run: npx tauri android build --apk
+      - name: Collect APK
+        run: |
+          mkdir -p dist
+          cp src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk "dist/keel-${VERSION}.apk"
+          echo "${ONE_OFF_KEY:-0}" > dist/one-off-key
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: dist/
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: ilammy/setup-nasm@v1
+      - run: npm ci
+      - name: Build installer
+        run: npx tauri build --bundles nsis
+      - name: Collect installer
+        shell: bash
+        run: |
+          V=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          mkdir -p dist
+          f=$(find target src-tauri/target -path '*bundle/nsis/*-setup.exe' 2>/dev/null | head -1)
+          test -n "$f"
+          cp "$f" "dist/keel-${V}-windows-setup.exe"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: [apk, windows]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          VERSION=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          cd out
           APK="keel-${VERSION}.apk"
-          cp src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk "$APK"
-          sha256sum "$APK" > "$APK.sha256"
-          NOTES="Keel ${VERSION} for Android 8.0+.
+          EXE="keel-${VERSION}-windows-setup.exe"
+          sha256sum "$APK" "$EXE" > SHA256SUMS.txt
+          NOTES="Keel ${VERSION}
 
-          Install: download ${APK} on your phone, open it, allow installs from your browser if asked.
-          Update: install over the previous version; your data is kept.
-          SHA-256: $(cut -d' ' -f1 "$APK.sha256")"
-          if [ "${ONE_OFF_KEY:-}" = "1" ]; then
+          Android 8.0+: download ${APK} on your phone, open it, allow installs from your browser if asked.
+          Windows 10/11: download ${EXE} and run it. If SmartScreen warns, choose More info → Run anyway.
+
+          Checksums: SHA256SUMS.txt"
+          if [ "$(cat one-off-key)" = "1" ]; then
             NOTES="${NOTES}
 
-          Note: this build is signed with a one-off key. To update to a later build, back up first
+          Note: the Android build is signed with a one-off key. To update to a later build, back up first
           (Settings → Data → Create backup, or Dropbox sync), uninstall, install the new APK and restore."
           fi
           if gh release view "v${VERSION}" > /dev/null 2>&1; then
-            gh release upload "v${VERSION}" "$APK" "$APK.sha256" --clobber
+            gh release upload "v${VERSION}" "$APK" "$EXE" SHA256SUMS.txt --clobber
           else
-            gh release create "v${VERSION}" "$APK" "$APK.sha256" --title "Keel ${VERSION}" --notes "$NOTES" --target "${GITHUB_SHA}"
+            gh release create "v${VERSION}" "$APK" "$EXE" SHA256SUMS.txt --title "Keel ${VERSION}" --notes "$NOTES" --target "${GITHUB_SHA}"
           fi

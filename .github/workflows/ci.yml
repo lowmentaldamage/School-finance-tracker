@@ -132,6 +132,35 @@ jobs:
           if-no-files-found: error
 
 
+  windows:
+    name: Windows installer
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: ilammy/setup-nasm@v1
+      - run: npm ci
+      - name: Build installer
+        run: npx tauri build --bundles nsis
+      - name: Collect installer
+        shell: bash
+        run: |
+          mkdir -p dist-windows
+          f=$(find target src-tauri/target -path '*bundle/nsis/*-setup.exe' 2>/dev/null | head -1)
+          test -n "$f"
+          cp "$f" dist-windows/keel-windows-setup.exe
+          ls -la dist-windows
+      - uses: actions/upload-artifact@v4
+        with:
+          name: keel-windows
+          path: dist-windows/*.exe
+          if-no-files-found: error
+
   android-emulator:
     name: Android emulator test
     needs: android

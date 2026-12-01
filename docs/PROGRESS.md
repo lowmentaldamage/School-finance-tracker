@@ -1,6 +1,6 @@
 # Keel — Progress
 
-Target: Android (APK). Windows and iOS are deferred.
+Targets: Android (APK) and Windows (EXE installer). iOS is deferred.
 
 ## Phase 1 — Product planning
 - [x] Product interview, requirements, architecture and schema (signed off)
@@ -40,6 +40,7 @@ Target: Android (APK). Windows and iOS are deferred.
 
 ## Phase 6 — Packaging
 - [x] Android project, icon, splash, signed release APK built in CI
+- [x] Windows installer (NSIS) built in CI; database key protected with DPAPI; native save/open dialogs
 - [x] Emulator smoke test passing in CI
 - [ ] Test on a physical phone
 
