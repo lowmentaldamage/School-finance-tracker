@@ -27,10 +27,81 @@ pub fn platform<R: tauri::Runtime>(_app: &tauri::AppHandle<R>) -> Protectors {
     (Box::new(windows::Dpapi), None)
 }
 
-/// Other desktops (development only): no OS protector.
-#[cfg(not(any(target_os = "android", windows)))]
+/// macOS and Linux: a wrapping key kept in the Keychain / Secret Service. If no secret store is
+/// available (e.g. a minimal Linux desktop), the key file stays unprotected and Settings says so.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub fn platform<R: tauri::Runtime>(_app: &tauri::AppHandle<R>) -> Protectors {
+    match os_keyring::OsKeyring::open() {
+        Some(k) => (Box::new(k), None),
+        None => (Box::new(keel_core::keystore::PlainProtector), None),
+    }
+}
+
+/// Any other desktop (development only): no OS protector.
+#[cfg(not(any(
+    target_os = "android",
+    windows,
+    target_os = "macos",
+    target_os = "linux"
+)))]
 pub fn platform<R: tauri::Runtime>(_app: &tauri::AppHandle<R>) -> Protectors {
     (Box::new(keel_core::keystore::PlainProtector), None)
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub mod os_keyring {
+    use keel_core::crypto;
+    use keel_core::keystore::DeviceProtector;
+    use zeroize::Zeroizing;
+
+    const SERVICE: &str = "com.keel.finance";
+    const ACCOUNT: &str = "database-key-wrap-v1";
+    const AAD: &[u8] = b"keel-os-keyring-v1";
+
+    pub struct OsKeyring {
+        key: Zeroizing<[u8; 32]>,
+    }
+
+    impl OsKeyring {
+        /// Read the wrapping key from the OS secret store, creating it on first use.
+        pub fn open() -> Option<Self> {
+            let entry = keyring::Entry::new(SERVICE, ACCOUNT).ok()?;
+            match entry.get_secret() {
+                Ok(v) if v.len() == 32 => {
+                    let mut key = Zeroizing::new([0u8; 32]);
+                    key.copy_from_slice(&v);
+                    Some(Self { key })
+                }
+                Ok(_) => None,
+                Err(keyring::Error::NoEntry) => {
+                    let key: Zeroizing<[u8; 32]> = Zeroizing::new(crypto::random().ok()?);
+                    entry.set_secret(key.as_slice()).ok()?;
+                    // Read back to be sure the store really keeps it.
+                    let back = entry.get_secret().ok()?;
+                    (back.as_slice() == key.as_slice()).then_some(Self { key })
+                }
+                Err(_) => None,
+            }
+        }
+    }
+
+    impl DeviceProtector for OsKeyring {
+        fn scheme(&self) -> &'static str {
+            if cfg!(target_os = "macos") {
+                "macos-keychain"
+            } else {
+                "linux-secret-service"
+            }
+        }
+        fn protect(&self, data: &[u8]) -> Result<Vec<u8>, String> {
+            crypto::seal(&self.key, data, AAD).map_err(|_| "wrap failed".to_owned())
+        }
+        fn unprotect(&self, data: &[u8]) -> Result<Vec<u8>, String> {
+            crypto::open(&self.key, data, AAD)
+                .map(|v| v.to_vec())
+                .ok_or_else(|| "unwrap failed".to_owned())
+        }
+    }
 }
 
 #[cfg(windows)]

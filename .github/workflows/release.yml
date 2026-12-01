@@ -91,8 +91,27 @@ jobs:
           path: dist/
           if-no-files-found: error
 
-  windows:
-    runs-on: windows-2025
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            name: windows
+            args: --bundles nsis
+            pattern: '*bundle/nsis/*-setup.exe'
+            file: windows-setup.exe
+          - os: ubuntu-22.04
+            name: linux
+            args: --bundles appimage
+            pattern: '*bundle/appimage/*.AppImage'
+            file: linux-x86_64.AppImage
+          - os: macos-15
+            name: macos
+            args: --target universal-apple-darwin --bundles dmg
+            pattern: '*bundle/dmg/*.dmg'
+            file: macos-universal.dmg
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -100,27 +119,36 @@ jobs:
           node-version: 22
           cache: npm
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.name == 'macos' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
       - uses: Swatinem/rust-cache@v2
-      - uses: ilammy/setup-nasm@v1
+        with:
+          key: ${{ matrix.name }}
+      - if: matrix.name == 'windows'
+        uses: ilammy/setup-nasm@v1
+      - if: matrix.name == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libdbus-1-dev libfuse2
       - run: npm ci
       - name: Build installer
-        run: npx tauri build --bundles nsis
+        run: npx tauri build ${{ matrix.args }}
       - name: Collect installer
         shell: bash
         run: |
           V=$(node -p "require('./src-tauri/tauri.conf.json').version")
           mkdir -p dist
-          f=$(find target src-tauri/target -path '*bundle/nsis/*-setup.exe' 2>/dev/null | head -1)
+          f=$(find target src-tauri/target -path '${{ matrix.pattern }}' 2>/dev/null | head -1)
           test -n "$f"
-          cp "$f" "dist/keel-${V}-windows-setup.exe"
+          cp "$f" "dist/keel-${V}-${{ matrix.file }}"
       - uses: actions/upload-artifact@v4
         with:
-          name: windows
+          name: ${{ matrix.name }}
           path: dist/
           if-no-files-found: error
 
   publish:
-    needs: [apk, windows]
+    needs: [apk, desktop]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -136,11 +164,16 @@ jobs:
           cd out
           APK="keel-${VERSION}.apk"
           EXE="keel-${VERSION}-windows-setup.exe"
-          sha256sum "$APK" "$EXE" > SHA256SUMS.txt
+          APPIMAGE="keel-${VERSION}-linux-x86_64.AppImage"
+          DMG="keel-${VERSION}-macos-universal.dmg"
+          FILES="$APK $EXE $APPIMAGE $DMG"
+          sha256sum $FILES > SHA256SUMS.txt
           NOTES="Keel ${VERSION}
 
-          Android 8.0+: download ${APK} on your phone, open it, allow installs from your browser if asked.
-          Windows 10/11: download ${EXE} and run it. If SmartScreen warns, choose More info → Run anyway.
+          Android 8.0+: ${APK}. Open it on the phone; allow installs from your browser if asked.
+          Windows 10/11: ${EXE}. Run it; if SmartScreen warns, choose More info → Run anyway.
+          macOS 11+ (Apple Silicon and Intel): ${DMG}. Open it and drag Keel to Applications. The first time, right-click Keel → Open (the app is not notarized).
+          Linux x86_64: ${APPIMAGE}. Make it executable (chmod +x) and run it.
 
           Checksums: SHA256SUMS.txt"
           if [ "$(cat one-off-key)" = "1" ]; then
@@ -150,7 +183,7 @@ jobs:
           (Settings → Data → Create backup, or Dropbox sync), uninstall, install the new APK and restore."
           fi
           if gh release view "v${VERSION}" > /dev/null 2>&1; then
-            gh release upload "v${VERSION}" "$APK" "$EXE" SHA256SUMS.txt --clobber
+            gh release upload "v${VERSION}" $FILES SHA256SUMS.txt --clobber
           else
-            gh release create "v${VERSION}" "$APK" "$EXE" SHA256SUMS.txt --title "Keel ${VERSION}" --notes "$NOTES" --target "${GITHUB_SHA}"
+            gh release create "v${VERSION}" $FILES SHA256SUMS.txt --title "Keel ${VERSION}" --notes "$NOTES" --target "${GITHUB_SHA}"
           fi

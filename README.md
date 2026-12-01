@@ -1,6 +1,6 @@
 # Keel Finance Tracker
 
-A local-first, private personal finance tracker for Android and Windows.
+A local-first, private personal finance tracker for Android, Windows, macOS and Linux.
 
 ## Download
 
@@ -10,10 +10,16 @@ Open the **Releases** page of this repository and download the newest version:
   browser if asked; choose *Install anyway* if Play Protect warns).
 - **Windows 10/11:** `keel-x.y.z-windows-setup.exe`. Run it; if SmartScreen warns, choose
   *More info → Run anyway*. Keel installs for your user only and appears in the Start menu.
+- **macOS 11+ (Apple Silicon and Intel):** `keel-x.y.z-macos-universal.dmg`. Open it and drag Keel
+  to Applications. The first time, right-click Keel → **Open** (the app is not notarized by Apple).
+- **Linux x86_64:** `keel-x.y.z-linux-x86_64.AppImage`. Make it executable
+  (`chmod +x keel-*.AppImage`) and run it.
 
-On Windows the database key is protected by Windows (DPAPI) for your user account; on Android by
-the Android Keystore. Bank notifications, reminders, automatic backups and Dropbox sync are
-Android features; on Windows use **Settings → Data** for backups, CSV import/export and PDF reports.
+The database key is protected by the operating system: Android Keystore, Windows DPAPI, macOS
+Keychain, or the Linux desktop keyring (GNOME Keyring/KWallet; without one, the key file is not
+OS-protected and Settings says so). Bank notifications, reminders, automatic backups and Dropbox sync
+are Android features; on computers use **Settings → Data** for backups, CSV import/export and PDF
+reports.
 
 - [Requirements](docs/REQUIREMENTS.md)
 - [Architecture](docs/ARCHITECTURE.md)

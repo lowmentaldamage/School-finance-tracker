@@ -257,12 +257,16 @@
     "key_protection_value": {
       "android-keystore": "Android Keystore",
       "plain": "Not hardware-protected",
-      "windows-dpapi": "Windows Data Protection"
+      "windows-dpapi": "Windows Data Protection",
+      "macos-keychain": "macOS Keychain",
+      "linux-secret-service": "Linux keyring (Secret Service)"
     },
     "key_protection_hint": {
       "android-keystore": "The database key is wrapped by a non-exportable key in the Android Keystore (hardware-backed on most devices). The data can't be read if the files are copied off the phone.",
-      "plain": "Development build: the database key is stored without hardware protection. Do not use for real data.",
-      "windows-dpapi": "The database key is protected by Windows for your user account (DPAPI). The data can't be read if the files are copied to another PC or user."
+      "plain": "The database is encrypted, but its key is stored without OS protection (no keyring found on this computer). Use a PIN or password for stronger protection.",
+      "windows-dpapi": "The database key is protected by Windows for your user account (DPAPI). The data can't be read if the files are copied to another PC or user.",
+      "macos-keychain": "The database key is wrapped by a key kept in your macOS Keychain. The data can't be read if the files are copied to another Mac or user.",
+      "linux-secret-service": "The database key is wrapped by a key kept in your desktop keyring (GNOME Keyring, KWallet). The data can't be read if the files are copied elsewhere."
     },
     "version": "Keel {{version}}"
   },

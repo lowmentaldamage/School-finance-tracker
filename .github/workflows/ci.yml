@@ -30,7 +30,7 @@ jobs:
       - name: System libraries for Tauri
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libdbus-1-dev
       - run: npm ci
       - name: Typecheck
         run: npm run typecheck
@@ -132,9 +132,28 @@ jobs:
           if-no-files-found: error
 
 
-  windows:
-    name: Windows installer
-    runs-on: windows-2025
+  desktop:
+    name: Desktop installer (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            name: windows
+            args: --bundles nsis
+            pattern: '*bundle/nsis/*-setup.exe'
+            file: windows-setup.exe
+          - os: ubuntu-22.04
+            name: linux
+            args: --bundles appimage
+            pattern: '*bundle/appimage/*.AppImage'
+            file: linux-x86_64.AppImage
+          - os: macos-15
+            name: macos
+            args: --target universal-apple-darwin --bundles dmg
+            pattern: '*bundle/dmg/*.dmg'
+            file: macos-universal.dmg
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -142,23 +161,32 @@ jobs:
           node-version: 22
           cache: npm
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.name == 'macos' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
       - uses: Swatinem/rust-cache@v2
-      - uses: ilammy/setup-nasm@v1
+        with:
+          key: ${{ matrix.name }}
+      - if: matrix.name == 'windows'
+        uses: ilammy/setup-nasm@v1
+      - if: matrix.name == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libdbus-1-dev libfuse2
       - run: npm ci
       - name: Build installer
-        run: npx tauri build --bundles nsis
+        run: npx tauri build ${{ matrix.args }}
       - name: Collect installer
         shell: bash
         run: |
-          mkdir -p dist-windows
-          f=$(find target src-tauri/target -path '*bundle/nsis/*-setup.exe' 2>/dev/null | head -1)
+          mkdir -p dist-desktop
+          f=$(find target src-tauri/target -path '${{ matrix.pattern }}' 2>/dev/null | head -1)
           test -n "$f"
-          cp "$f" dist-windows/keel-windows-setup.exe
-          ls -la dist-windows
+          cp "$f" "dist-desktop/keel-${{ matrix.file }}"
+          ls -la dist-desktop
       - uses: actions/upload-artifact@v4
         with:
-          name: keel-windows
-          path: dist-windows/*.exe
+          name: keel-${{ matrix.name }}
+          path: dist-desktop/*
           if-no-files-found: error
 
   android-emulator:

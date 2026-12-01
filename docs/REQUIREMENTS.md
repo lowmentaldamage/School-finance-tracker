@@ -26,7 +26,9 @@ Keel is a local-first, privacy-focused personal finance tracker for Android. Win
 |---|---|---|---|
 | Windows | 10/11 (x64) | `.exe` installer (NSIS, per user) | Added 2026-12-01. Key protected with DPAPI. Phone-only features (bank notifications, reminders, folder backups, Dropbox) are not on Windows. |
 | Android | 8.0 (API 26) | Signed `.apk` | Sideloaded at first, built to meet Google Play's requirements later |
-| iOS, macOS, Linux | — | — | Out of scope for v1. The shared codebase keeps them possible later (iOS needs a Mac and an Apple Developer account). |
+| macOS | 11+ (universal) | `.dmg` | Added 2026-12-01. Key wrapped with a Keychain-held key. Not notarized. |
+| Linux | x86_64 | `.AppImage` | Added 2026-12-01. Key wrapped with a Secret Service key when a keyring is available. |
+| iOS | — | — | Out of scope for v1. The shared codebase keeps them possible later (iOS needs a Mac and an Apple Developer account). |
 
 ## 3. Data model scope
 

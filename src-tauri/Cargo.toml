@@ -30,3 +30,7 @@ tauri-plugin-dialog = "2"
 # Windows: protect the database key with DPAPI (bound to the Windows user account).
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
+
+# macOS (Keychain) and Linux (Secret Service): hold the key that wraps the database key.
+[target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
+keyring = { version = "3", features = ["apple-native", "sync-secret-service", "crypto-rust"] }
